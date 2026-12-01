@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, feature/github-releases-delivery ] # TEMPORARY: remove feature branch
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 
@@ -30,15 +30,14 @@ jobs:
 
   delivery:
     needs: ci
-    # TEMPORARY: the feature branch condition is only for validation
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/github-releases-delivery')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref == 'refs/heads/main' && 'build' || 'test-build' }}-${{ github.run_number }}
+      TAG: build-${{ github.run_number }}
 
     steps:
       - name: Download AAB artifact

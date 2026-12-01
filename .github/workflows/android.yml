@@ -27,3 +27,44 @@ jobs:
         with:
           name: app-build-${{ github.run_number }}
           path: app/build/outputs/bundle/release/app-release.aab
+
+  delivery:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: build-${{ github.run_number }}
+
+    steps:
+      - name: Download AAB artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: app-build-${{ github.run_number }}
+      - name: Generate SHA-256 checksum
+        run: |
+          sha256sum app-release.aab > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub prerelease
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "::error::Release or tag $TAG already exists. Nothing was overwritten."
+            exit 1
+          fi
+          gh release create "$TAG" app-release.aab SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "$TAG" \
+            --notes "Android App Bundle (AAB) built from commit $GITHUB_SHA. It is not directly installable. This workflow does not configure or verify its signature. It is not published to any app store. SHA-256 verifies file integrity, not authorship or authenticity."
+      - name: Verify published release
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          grep -Fx app-release.aab <<< "$assets"
+          grep -Fx SHA256SUMS.txt <<< "$assets"
+          gh release download "$TAG" --pattern app-release.aab --dir published
+          cd published
+          sha256sum --check ../SHA256SUMS.txt
